@@ -1,0 +1,7 @@
+{
+  "name": "sensecloud-s01-functions",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": { "test": "node ../scripts/test-vectors.js" },
+  "dependencies": { "@azure/cosmos": "^4.0.0" }
+}

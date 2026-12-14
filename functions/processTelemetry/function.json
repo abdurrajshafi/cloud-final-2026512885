@@ -1,0 +1,28 @@
+{
+  "bindings": [
+    {
+      "type": "eventHubTrigger",
+      "name": "messages",
+      "direction": "in",
+      "eventHubName": "%IOTHUB_EVENTHUB_NAME%",
+      "connection": "IOTHUB_EVENTHUB_CONNECTION",
+      "consumerGroup": "$Default",
+      "cardinality": "many"
+    },
+    {
+      "type": "cosmosDB",
+      "name": "outputDoc",
+      "direction": "out",
+      "connection": "COSMOS_CONNECTION",
+      "databaseName": "%COSMOS_DB%",
+      "containerName": "%COSMOS_CONTAINER%"
+    },
+    {
+      "type": "signalR",
+      "name": "signalRMessages",
+      "hubName": "telemetry",
+      "connectionStringSetting": "AzureSignalRConnectionString",
+      "direction": "out"
+    }
+  ]
+}

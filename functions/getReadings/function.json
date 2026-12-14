@@ -1,0 +1,15 @@
+{
+  "bindings": [
+    { "authLevel": "anonymous", "type": "httpTrigger", "direction": "in", "name": "req", "methods": ["get"] },
+    { "type": "http", "direction": "out", "name": "res" },
+    {
+      "type": "cosmosDB",
+      "name": "readings",
+      "direction": "in",
+      "connection": "COSMOS_CONNECTION",
+      "databaseName": "%COSMOS_DB%",
+      "containerName": "%COSMOS_CONTAINER%",
+      "sqlQuery": "SELECT TOP 50 * FROM c WHERE c.type = 'reading' ORDER BY c.timestamp DESC"
+    }
+  ]
+}

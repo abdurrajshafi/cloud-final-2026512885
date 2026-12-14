@@ -1,0 +1,15 @@
+{
+  "bindings": [
+    { "authLevel": "anonymous", "type": "httpTrigger", "direction": "in", "name": "req", "methods": ["get"] },
+    { "type": "http", "direction": "out", "name": "res" },
+    {
+      "type": "cosmosDB",
+      "name": "summaries",
+      "direction": "in",
+      "connection": "COSMOS_CONNECTION",
+      "databaseName": "%COSMOS_DB%",
+      "containerName": "%COSMOS_CONTAINER%",
+      "sqlQuery": "SELECT TOP 6 * FROM c WHERE c.type = 'summary' ORDER BY c.timestamp DESC"
+    }
+  ]
+}

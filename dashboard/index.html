@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gimhae tomato greenhouse - VPD</title>
+<style>
+  :root {
+    --bg:#edf1ec; --ink:#1c2b24; --muted:#5c6b63; --panel:#fbfcfa; --line:#cfd8d0;
+    --humid:#2f6fdb; --optimal:#1f9d55; --dry:#d98e04; --stress:#d1322f; --idle:#8a968f;
+    --status:var(--idle);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141b17; --ink:#e6eee8; --muted:#94a39a; --panel:#1b251f; --line:#2d3b33; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:24px 16px 48px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  h1 { font-size:1.25rem; margin:0; font-weight:600; }
+  #conn { color:var(--muted); font-size:.9rem; }
+  .hero { margin-top:20px; background:var(--panel); border:1px solid var(--line); border-left:10px solid var(--status);
+          border-radius:6px; padding:20px 24px; transition:border-color .4s; }
+  .vpd { font-size:4rem; line-height:1; font-weight:700; }
+  .vpd small { font-size:1.1rem; font-weight:400; color:var(--muted); margin-left:6px; }
+  #status { display:inline-block; margin-top:10px; padding:4px 14px; border-radius:999px; background:var(--status);
+            color:#fff; font-weight:600; letter-spacing:.02em; }
+  .meta { margin-top:14px; color:var(--muted); display:flex; gap:24px; flex-wrap:wrap; }
+  .meta b { color:var(--ink); font-weight:600; }
+  /* VPD scale: the four bands drawn to scale (0 - 2.5 kPa) with a marker */
+  .scalewrap { position:relative; margin:22px 0 4px; }
+  .scale { position:relative; margin:0; height:14px; border-radius:7px; overflow:hidden; display:flex; }
+  .scale i { display:block; height:100%; }
+  .marker { position:absolute; top:-5px; width:3px; height:24px; background:var(--ink); border-radius:2px; left:0; transition:left .5s; }
+  .ticks { position:relative; height:1.2em; color:var(--muted); font-size:.8rem; }
+  .ticks span { position:absolute; transform:translateX(-50%); }
+  section { margin-top:20px; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:16px 20px; }
+  h2 { font-size:1rem; margin:0 0 8px; }
+  #widget { font-size:1.15rem; }
+  table { width:100%; border-collapse:collapse; font-size:.95rem; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+  .empty { color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Gimhae tomato greenhouse</h1><span id="conn">Connecting...</span></header>
+
+  <div class="hero" id="hero">
+    <div class="vpd"><span id="vpd">--</span><small>kPa VPD</small></div>
+    <span id="status">Waiting for data</span>
+    <div class="meta">
+      <span>Temperature <b id="t">--</b> &deg;C</span>
+      <span>Humidity <b id="h">--</b> %</span>
+      <span>Device <b id="dev">--</b></span>
+      <span>Updated <b id="ts">--</b></span>
+    </div>
+    <div class="scalewrap"><div class="scale" id="scale"></div><div class="marker" id="marker" style="display:none"></div></div>
+    <div class="ticks" id="ticks"></div>
+  </div>
+
+  <section id="widget-box">
+    <h2>VPD range, last 20 readings</h2>
+    <div id="widget" class="empty">Waiting for data</div>
+  </section>
+
+  <section>
+    <h2>Latest readings</h2>
+    <table><thead><tr><th>Time</th><th>&deg;C</th><th>%</th><th>VPD</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table>
+  </section>
+
+  <section>
+    <h2>Hourly summary</h2>
+    <div id="summary" class="empty">No summary yet. The first one appears at the top of the next hour.</div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
+<script src="config.js"></script>
+<script>
+const API = window.SENSECLOUD_API;
+const COLORS = { "TOO HUMID":"var(--humid)", "OPTIMAL":"var(--optimal)", "DRY":"var(--dry)", "STRESS":"var(--stress)" };
+const MAX_VPD = 2.5;
+const $ = id => document.getElementById(id);
+let readings = [];   // newest first
+
+// bands drawn to scale: 0-0.4, 0.4-1.2, 1.2-1.6, 1.6-2.5
+(function drawScale() {
+  const bands = [[0,0.4,"TOO HUMID"],[0.4,1.2,"OPTIMAL"],[1.2,1.6,"DRY"],[1.6,MAX_VPD,"STRESS"]];
+  $("scale").innerHTML = bands.map(([a,b,s]) =>
+    `<i title="${s}" style="width:${(b-a)/MAX_VPD*100}%;background:${COLORS[s]}"></i>`).join("");
+  $("ticks").innerHTML = [0,0.4,1.2,1.6,2.5].map(v => `<span style="left:${v/MAX_VPD*100}%">${v}</span>`).join("");
+})();
+
+function render() {
+  const r = readings[0];
+  if (!r) return;
+  $("hero").style.setProperty("--status", COLORS[r.status] || "var(--idle)");
+  $("status").style.background = COLORS[r.status] || "var(--idle)";
+  $("vpd").textContent = r.vpd.toFixed(2);
+  $("status").textContent = r.status;
+  $("t").textContent = r.temperature; $("h").textContent = r.humidity;
+  $("dev").textContent = r.deviceId; $("ts").textContent = new Date(r.timestamp).toLocaleTimeString();
+  const m = $("marker"); m.style.display = "block";
+  m.style.left = `calc(${Math.min(r.vpd, MAX_VPD) / MAX_VPD * 100}% - 1px)`;
+
+  // Widget: min / max of vpd over the last 20 readings, computed in the browser
+  const last20 = readings.slice(0, 20).map(x => x.vpd);
+  $("widget").classList.remove("empty");
+  $("widget").innerHTML = `Min <b>${Math.min(...last20).toFixed(2)}</b> kPa &nbsp;/&nbsp; Max <b>${Math.max(...last20).toFixed(2)}</b> kPa <span class="empty">(${last20.length} readings)</span>`;
+
+  $("rows").innerHTML = readings.slice(0, 10).map(x =>
+    `<tr><td>${new Date(x.timestamp).toLocaleTimeString()}</td><td>${x.temperature}</td><td>${x.humidity}</td>
+     <td>${x.vpd.toFixed(2)}</td><td><span class="dot" style="background:${COLORS[x.status]}"></span>${x.status}</td></tr>`).join("");
+}
+
+async function loadSummary() {
+  try {
+    const s = await (await fetch(API + "/getSummary")).json();
+    if (!s.length) return;
+    $("summary").classList.remove("empty");
+    $("summary").innerHTML = `<table><thead><tr><th>Hour ending</th><th>Readings</th><th>VPD avg</th><th>min</th><th>max</th><th>&deg;C avg</th><th>% avg</th></tr></thead><tbody>` +
+      s.map(x => `<tr><td>${new Date(x.to).toLocaleString()}</td><td>${x.count}</td><td>${x.vpd.avg}</td><td>${x.vpd.min}</td><td>${x.vpd.max}</td><td>${x.temperature.avg}</td><td>${x.humidity.avg}</td></tr>`).join("") + `</tbody></table>`;
+  } catch (e) { console.warn("summary failed", e); }
+}
+
+async function start() {
+  try {
+    readings = await (await fetch(API + "/getReadings")).json();   // newest first
+    render();
+  } catch (e) { $("conn").textContent = "Could not load readings. Check the API address and CORS."; return; }
+  loadSummary(); setInterval(loadSummary, 5 * 60 * 1000);
+
+  const conn = new signalR.HubConnectionBuilder().withUrl(API).withAutomaticReconnect().build();  // POST API/negotiate
+  conn.on("newReading", d => { readings.unshift(d); readings = readings.slice(0, 100); render(); });
+  conn.onreconnecting(() => $("conn").textContent = "Reconnecting...");
+  conn.onreconnected(() => $("conn").textContent = "Live");
+  conn.onclose(() => $("conn").textContent = "Disconnected");
+  try { await conn.start(); $("conn").textContent = "Live"; }
+  catch (e) { $("conn").textContent = "Live updates unavailable. Check SignalR and CORS."; }
+}
+start();
+</script>
+</body>
+</html>

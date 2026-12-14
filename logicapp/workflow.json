@@ -1,0 +1,31 @@
+{
+  "_note": "REFERENCE ONLY. Build the Logic App in the portal (see docs/SETUP.md step 9), then REPLACE this file with the real JSON from Logic App > Logic app code view.",
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "When_an_HTTP_request_is_received": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": { "schema": { "type": "array", "items": { "type": "object" } } }
+      }
+    },
+    "actions": {
+      "Send_an_email_(V2)": {
+        "type": "ApiConnection",
+        "runAfter": {},
+        "inputs": {
+          "host": { "connection": { "name": "@parameters('$connections')['office365']['connectionId']" } },
+          "method": "post",
+          "path": "/v2/Mail",
+          "body": {
+            "To": "YOUR_EMAIL@example.com",
+            "Subject": "[S01] Greenhouse ALERT: @{triggerBody()?[0]?['data']?['body']?['temperature']} C, @{triggerBody()?[0]?['data']?['body']?['humidity']} %",
+            "Body": "<p>Device @{triggerBody()?[0]?['data']?['properties']?['deviceId']} reported a temperature outside 15 to 32 C.</p>"
+          }
+        }
+      }
+    },
+    "outputs": {}
+  }
+}
